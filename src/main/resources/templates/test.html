@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1.0">
+  <title>Instagram Bio Preview – TrimURL</title>
+  <link rel="stylesheet" th:href="@{/css/dashboard.css}">
+  <style>
+    /* ── Page layout ── */
+    .preview-wrap {
+      display: grid;
+      grid-template-columns: 300px 1fr;
+      gap: 2rem;
+      align-items: start;
+      width: 100%;
+    }
+    @media(max-width:860px){
+      .preview-wrap { grid-template-columns: 1fr; }
+      .phone-col { order: -1; display: flex; justify-content: center; }
+    }
+
+    /* ── Phone shell ── */
+    .phone {
+      width: 270px;
+      flex-shrink: 0;
+      background: #1c1c1e;
+      border-radius: 44px;
+      padding: 12px;
+      box-shadow:
+        0 0 0 1.5px #3a3a3c,
+        0 0 0 3.5px #1c1c1e,
+        0 32px 80px rgba(0,0,0,0.8),
+        inset 0 0 0 1px rgba(255,255,255,0.05);
+      position: relative;
+    }
+    .dynamic-island {
+      position: absolute;
+      top: 16px; left: 50%; transform: translateX(-50%);
+      width: 100px; height: 30px;
+      background: #000; border-radius: 16px; z-index: 10;
+    }
+    .phone-screen {
+      background: #fff;
+      border-radius: 34px;
+      overflow: hidden;
+      height: 560px;
+      display: flex;
+      flex-direction: column;
+    }
+    .phone-status {
+      height: 46px; background: #fff;
+      display: flex; align-items: flex-end; justify-content: space-between;
+      padding: 0 20px 8px; flex-shrink: 0;
+    }
+    .status-time { font-size: 0.72rem; font-weight: 800; color: #000; font-family: -apple-system, sans-serif; }
+    .status-icons { display: flex; gap: 4px; align-items: center; }
+
+    /* ── IG UI ── */
+    .ig-scroll { flex: 1; overflow-y: auto; background: #fff; scrollbar-width: none; }
+    .ig-scroll::-webkit-scrollbar { display: none; }
+
+    .ig-header {
+      position: sticky; top: 0; z-index: 5;
+      background: #fff; border-bottom: 0.5px solid #dbdbdb;
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 8px 12px;
+    }
+    .ig-username-bar { display: flex; align-items: center; gap: 4px; }
+    .ig-username { font-size: 0.82rem; font-weight: 800; color: #262626; font-family: -apple-system, sans-serif; }
+    .ig-hdr-icons { display: flex; gap: 12px; }
+    .ig-hdr-icons svg { width: 20px; height: 20px; stroke: #262626; fill: none; stroke-width: 1.8; stroke-linecap: round; }
+
+    /* Profile area */
+    .ig-profile { padding: 12px 12px 0; }
+    .ig-profile-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+
+    .ig-avatar-ring {
+      width: 72px; height: 72px; border-radius: 50%; flex-shrink: 0;
+      background: linear-gradient(45deg, #f09433, #e6683c, #dc2743, #cc2366, #bc1888);
+      padding: 2px; display: flex; align-items: center; justify-content: center;
+    }
+    .ig-avatar-inner {
+      width: 100%; height: 100%; border-radius: 50%; border: 2.5px solid #fff;
+      background: linear-gradient(135deg, #6d28d9, #3b82f6);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.5rem; font-weight: 800; color: #fff; font-family: -apple-system, sans-serif;
+    }
+
+    .ig-counters { flex: 1; display: flex; justify-content: space-around; }
+    .ig-counter { text-align: center; }
+    .ig-count { font-size: 0.88rem; font-weight: 800; color: #262626; display: block; font-family: -apple-system, sans-serif; }
+    .ig-count-lbl { font-size: 0.65rem; color: #262626; font-family: -apple-system, sans-serif; }
+
+    .ig-display-name { font-size: 0.77rem; font-weight: 800; color: #262626; font-family: -apple-system, sans-serif; margin-bottom: 2px; }
+    .ig-bio { font-size: 0.73rem; color: #262626; line-height: 1.4; font-family: -apple-system, sans-serif; margin-bottom: 4px; white-space: pre-wrap; }
+
+    /* THE LINK — this must work */
+    .ig-link {
+      display: inline-flex; align-items: center; gap: 3px;
+      font-size: 0.78rem; font-weight: 700; color: #00376b;
+      font-family: -apple-system, sans-serif;
+      text-decoration: none; cursor: pointer;
+      word-break: break-all; line-height: 1.3;
+      padding: 2px 0;
+    }
+    .ig-link:active { opacity: 0.6; }
+    .ig-link-icon { width: 11px; height: 11px; fill: #00376b; flex-shrink: 0; }
+    .ig-link-placeholder { color: #999; font-style: italic; font-weight: 400; }
+
+    .ig-btns { display: flex; gap: 5px; margin: 8px 0; }
+    .ig-btn { flex: 1; padding: 5px 0; border-radius: 7px; font-size: 0.73rem; font-weight: 700; text-align: center; cursor: pointer; font-family: -apple-system, sans-serif; border: 1px solid transparent; }
+    .ig-btn-follow { background: #0095f6; color: #fff; }
+    .ig-btn-msg { background: #efefef; color: #262626; border-color: #dbdbdb; }
+    .ig-btn-more { background: #efefef; color: #262626; border-color: #dbdbdb; flex: 0; padding: 5px 8px; }
+
+    /* Highlights */
+    .ig-highlights { display: flex; gap: 12px; padding: 8px 12px 10px; overflow-x: auto; scrollbar-width: none; }
+    .ig-highlights::-webkit-scrollbar { display: none; }
+    .ig-highlight { flex-shrink: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+    .ig-highlight-ring { width: 52px; height: 52px; border-radius: 50%; background: #efefef; border: 1.5px solid #dbdbdb; display: flex; align-items: center; justify-content: center; font-size: 1.2rem; }
+    .ig-highlight-lbl { font-size: 0.58rem; color: #262626; font-family: -apple-system, sans-serif; }
+
+    /* Grid */
+    .ig-tabs-row { display: flex; border-top: 0.5px solid #dbdbdb; border-bottom: 0.5px solid #dbdbdb; }
+    .ig-tab { flex: 1; display: flex; justify-content: center; padding: 8px 0; cursor: pointer; }
+    .ig-tab.active { border-bottom: 1.5px solid #262626; }
+    .ig-tab svg { width: 18px; height: 18px; stroke: #8e8e8e; fill: none; stroke-width: 1.6; }
+    .ig-tab.active svg { stroke: #262626; }
+    .ig-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1px; }
+    .ig-cell { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; font-size: 1.2rem; }
+    .c1{background:linear-gradient(135deg,#1a1a2e,#16213e);}
+    .c2{background:linear-gradient(135deg,#0f3460,#533483);}
+    .c3{background:linear-gradient(135deg,#2d1b69,#11998e);}
+    .c4{background:linear-gradient(135deg,#fc466b,#3f5efb);}
+    .c5{background:linear-gradient(135deg,#4776e6,#8e54e9);}
+    .c6{background:linear-gradient(135deg,#0f2027,#203a43);}
+
+    /* IG bottom nav */
+    .ig-nav {
+      display: flex; justify-content: space-around; align-items: center;
+      padding: 7px 0 10px; border-top: 0.5px solid #dbdbdb;
+      background: #fff; flex-shrink: 0;
+    }
+    .ig-nav-btn { padding: 3px 8px; cursor: pointer; display: flex; align-items: center; }
+    .ig-nav-btn svg { width: 22px; height: 22px; stroke: #262626; fill: none; stroke-width: 1.8; stroke-linecap: round; }
+    .ig-nav-btn.active svg { fill: #262626; stroke: none; }
+    .ig-nav-dot { width: 22px; height: 22px; border-radius: 50%; background: linear-gradient(135deg,#6d28d9,#3b82f6); border: 1.5px solid #262626; }
+
+    /* ── Controls ── */
+    .controls { display: flex; flex-direction: column; gap: 1rem; min-width: 0; }
+
+    .ctrl-card {
+      background: var(--bg2);
+      border: 1px solid var(--border-md);
+      border-radius: var(--r-lg);
+      padding: 1.2rem 1.3rem;
+      position: relative; overflow: hidden;
+    }
+    .ctrl-card::before {
+      content: ''; position: absolute; top: 0; left: 0; width: 3px; height: 100%;
+      background: linear-gradient(180deg,var(--p6),var(--b5));
+      border-radius: 3px 0 0 3px;
+    }
+    .ctrl-title { font-size: 0.68rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.9px; color: var(--t3); margin-bottom: 0.7rem; font-family: 'Outfit', sans-serif; }
+    .ctrl-desc { color: var(--t2); font-size: 0.82rem; margin-bottom: 0.7rem; line-height: 1.5; }
+
+    .ctrl-field { width: 100%; padding: 0.72rem 0.9rem; background: var(--bg-input); border: 1px solid var(--border-md); border-radius: var(--r); color: var(--t1); font-size: 0.88rem; font-family: 'Nunito', sans-serif; font-weight: 600; outline: none; transition: all 0.2s; box-sizing: border-box; }
+    .ctrl-field:focus { border-color: var(--p6); box-shadow: 0 0 0 3px rgba(124,58,237,0.18); background: rgba(109,40,217,0.05); }
+    .ctrl-field::placeholder { color: var(--t3); }
+
+    .ctrl-row { display: flex; gap: 0.5rem; align-items: stretch; }
+    .ctrl-row .ctrl-field { flex: 1; min-width: 0; }
+
+    .btn-set {
+      flex-shrink: 0; padding: 0.72rem 1rem;
+      background: linear-gradient(135deg,var(--p7),var(--p6));
+      color: #fff; border: none; border-radius: var(--r);
+      cursor: pointer; font-weight: 700; font-size: 0.84rem;
+      font-family: 'Nunito', sans-serif; transition: all 0.2s;
+      box-shadow: 0 3px 14px var(--p-glow); white-space: nowrap;
+    }
+    .btn-set:hover { transform: translateY(-1px); box-shadow: 0 5px 20px var(--p-glow); }
+
+    .btn-open {
+      display: block; width: 100%; margin-top: 0.6rem;
+      padding: 0.68rem; text-align: center; text-decoration: none;
+      background: rgba(0,149,246,0.1); border: 1px solid rgba(0,149,246,0.3);
+      color: #0095f6; border-radius: var(--r);
+      font-weight: 700; font-size: 0.84rem; font-family: 'Nunito', sans-serif;
+      transition: all 0.18s; cursor: pointer;
+    }
+    .btn-open:hover { background: rgba(0,149,246,0.18); }
+
+    .ctrl-fields-col { display: flex; flex-direction: column; gap: 0.5rem; }
+
+    /* Saved links */
+    .saved-item { display: flex; align-items: center; gap: 0.5rem; padding: 0.55rem 0; border-bottom: 1px solid var(--border); }
+    .saved-item:last-child { border-bottom: none; }
+    .saved-url { color: var(--p4); font-size: 0.8rem; font-weight: 700; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .saved-orig { color: var(--t3); font-size: 0.72rem; }
+    .btn-use { flex-shrink: 0; padding: 0.24rem 0.55rem; border-radius: 7px; background: var(--p-tint); border: 1px solid rgba(124,58,237,0.3); color: var(--p4); font-size: 0.72rem; font-weight: 700; cursor: pointer; font-family: 'Nunito', sans-serif; transition: all 0.15s; }
+    .btn-use:hover { background: rgba(124,58,237,0.22); }
+
+    .tip { background: rgba(59,130,246,0.07); border: 1px solid rgba(59,130,246,0.2); border-radius: var(--r); padding: 0.85rem 1rem; font-size: 0.79rem; color: var(--b4); line-height: 1.55; }
+    .tip strong { color: var(--t1); }
+  </style>
+</head>
+<body>
+<div id="toast-container"></div>
+<header>
+  <div class="logo">
+    <span class="logo-icon">🔗</span>
+    <span class="logo-text"><span class="bold">TRIM</span><span class="light">URL</span></span>
+  </div>
+  <nav>
+    <a href="/home">Home</a>
+    <a href="/dashboard">Dashboard</a>
+    <a href="/test" class="active">Preview</a>
+    <form th:action="@{/logout}" method="post" style="display:inline;">
+      <button type="submit" class="btn-logout">Logout</button>
+    </form>
+  </nav>
+</header>
+
+<main style="align-items:flex-start; padding-top:2rem;">
+  <div class="container" style="max-width:920px; width:100%;">
+    <div class="page-title">Instagram <span>Bio Preview</span></div>
+
+    <div class="preview-wrap">
+
+      <!-- ══ Phone ══ -->
+      <div class="phone-col">
+        <div class="phone">
+          <div class="dynamic-island"></div>
+          <div class="phone-screen">
+
+            <!-- Status bar -->
+            <div class="phone-status">
+              <span class="status-time" id="statusClock">9:41</span>
+              <div class="status-icons">
+                <svg viewBox="0 0 16 12" width="14" height="11" fill="#000"><rect x="0" y="6" width="2.5" height="6" rx="0.4"/><rect x="4" y="4" width="2.5" height="8" rx="0.4"/><rect x="8" y="2" width="2.5" height="10" rx="0.4"/><rect x="12" y="0" width="2.5" height="12" rx="0.4" opacity="0.3"/></svg>
+                <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="20" r="1.5" fill="#000" stroke="none"/></svg>
+                <svg viewBox="0 0 25 12" width="22" height="11" fill="none"><rect x="0.5" y="0.5" width="21" height="11" rx="3.5" stroke="#000" stroke-opacity="0.35"/><rect x="2" y="2" width="16" height="8" rx="2" fill="#000"/><path d="M23 4v4a2 2 0 0 0 0-4z" fill="#000" fill-opacity="0.4"/></svg>
+              </div>
+            </div>
+
+            <!-- Instagram UI -->
+            <div class="ig-scroll">
+
+              <!-- Header -->
+              <div class="ig-header">
+                <div class="ig-username-bar">
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#262626" stroke-width="2.5" stroke-linecap="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                  <span class="ig-username" id="igUsernameDisplay">your.username</span>
+                </div>
+                <div class="ig-hdr-icons">
+                  <svg viewBox="0 0 24 24"><path d="M22 2 11 13"/><path d="M22 2 15 22 11 13 2 9l20-7z"/></svg>
+                  <svg viewBox="0 0 24 24"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="15" y2="18"/></svg>
+                </div>
+              </div>
+
+              <!-- Profile -->
+              <div class="ig-profile">
+                <div class="ig-profile-row">
+                  <div class="ig-avatar-ring">
+                    <div class="ig-avatar-inner" id="igAvatarCircle">Y</div>
+                  </div>
+                  <div class="ig-counters">
+                    <div class="ig-counter"><span class="ig-count">24</span><span class="ig-count-lbl">posts</span></div>
+                    <div class="ig-counter"><span class="ig-count">1.2K</span><span class="ig-count-lbl">followers</span></div>
+                    <div class="ig-counter"><span class="ig-count">318</span><span class="ig-count-lbl">following</span></div>
+                  </div>
+                </div>
+
+                <div class="ig-display-name" id="igNameDisplay">Your Name</div>
+                <div class="ig-bio" id="igBioDisplay">✨ Creating cool things on the internet</div>
+
+                <!-- BIO LINK -->
+                <div id="igLinkDisplay" style="margin-bottom:6px;">
+                  <span class="ig-link ig-link-placeholder">paste your short link →</span>
+                </div>
+
+                <div class="ig-btns">
+                  <button class="ig-btn ig-btn-follow">Follow</button>
+                  <button class="ig-btn ig-btn-msg">Message</button>
+                  <button class="ig-btn ig-btn-more">›</button>
+                </div>
+              </div>
+
+              <!-- Highlights -->
+              <div class="ig-highlights">
+                <div class="ig-highlight"><div class="ig-highlight-ring">🔗</div><span class="ig-highlight-lbl">Links</span></div>
+                <div class="ig-highlight"><div class="ig-highlight-ring">📸</div><span class="ig-highlight-lbl">Photos</span></div>
+                <div class="ig-highlight"><div class="ig-highlight-ring">🎬</div><span class="ig-highlight-lbl">Reels</span></div>
+                <div class="ig-highlight"><div class="ig-highlight-ring">✨</div><span class="ig-highlight-lbl">More</span></div>
+              </div>
+
+              <!-- Tabs -->
+              <div class="ig-tabs-row">
+                <div class="ig-tab active"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg></div>
+                <div class="ig-tab"><svg viewBox="0 0 24 24"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg></div>
+                <div class="ig-tab"><svg viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg></div>
+              </div>
+
+              <!-- Grid -->
+              <div class="ig-grid">
+                <div class="ig-cell c1">📸</div>
+                <div class="ig-cell c2">🎬</div>
+                <div class="ig-cell c3">✨</div>
+                <div class="ig-cell c4">🔗</div>
+                <div class="ig-cell c5">💜</div>
+                <div class="ig-cell c6">🚀</div>
+                <div class="ig-cell c2">🎯</div>
+                <div class="ig-cell c1">⚡</div>
+                <div class="ig-cell c4">🌟</div>
+              </div>
+
+            </div><!-- /ig-scroll -->
+
+            <!-- Bottom nav -->
+            <div class="ig-nav">
+              <div class="ig-nav-btn active"><svg viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" fill="#262626" stroke="none"/><polyline points="9 22 9 12 15 12 15 22" stroke="#fff" stroke-width="2" fill="none"/></svg></div>
+              <div class="ig-nav-btn"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg></div>
+              <div class="ig-nav-btn"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="8" x2="12" y2="16"/><line x1="8" y1="12" x2="16" y2="12"/></svg></div>
+              <div class="ig-nav-btn"><svg viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg></div>
+              <div class="ig-nav-btn"><div class="ig-nav-dot"></div></div>
+            </div>
+
+          </div><!-- /phone-screen -->
+        </div><!-- /phone -->
+      </div><!-- /phone-col -->
+
+      <!-- ══ Controls ══ -->
+      <div class="controls">
+
+        <!-- Link input -->
+        <div class="ctrl-card">
+          <div class="ctrl-title">🔗 Bio Link</div>
+          <div class="ctrl-desc">Paste your TrimURL short link — it updates the bio preview live.</div>
+          <div class="ctrl-row">
+            <input class="ctrl-field" id="linkInput" type="text"
+                   placeholder="https://yourdomain.com/r/abc123"
+                   autocomplete="off" autocorrect="off" spellcheck="false">
+            <button class="btn-set" id="setLinkBtn">Set</button>
+          </div>
+          <button class="btn-open" id="openLinkBtn" style="display:none;">
+            🚀 Open link in new tab to test redirect
+          </button>
+        </div>
+
+        <!-- Profile -->
+        <div class="ctrl-card">
+          <div class="ctrl-title">👤 Profile</div>
+          <div class="ctrl-fields-col">
+            <input class="ctrl-field" id="handleInput" type="text" placeholder="username" value="your.username">
+            <input class="ctrl-field" id="nameInput"   type="text" placeholder="Display name" value="Your Name">
+            <input class="ctrl-field" id="bioInput"    type="text" placeholder="Bio line" value="✨ Creating cool things on the internet">
+          </div>
+        </div>
+
+        <!-- Saved links -->
+        <div class="ctrl-card" th:if="${!#lists.isEmpty(urls)}">
+          <div class="ctrl-title">⚡ Your Short Links</div>
+          <div class="ctrl-desc">Click "Use" to load any link straight into the bio preview.</div>
+          <div th:each="url : ${urls}">
+            <div class="saved-item">
+              <div style="min-width:0;flex:1;">
+                <div class="saved-url" th:text="${url.shortUrl}">link</div>
+                <div class="saved-orig" th:text="${url.originalUrl}">original</div>
+              </div>
+              <div style="display:flex;align-items:center;gap:0.35rem;flex-shrink:0;">
+                <span th:if="${url.disabled}"  class="status-badge disabled" style="font-size:0.62rem;padding:0.18rem 0.5rem;">⛔</span>
+                <span th:unless="${url.disabled}" class="status-badge active" style="font-size:0.62rem;padding:0.18rem 0.5rem;">✅</span>
+                <button class="btn-use" th:attr="data-url=${url.shortUrl}">Use</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="ctrl-card" th:if="${#lists.isEmpty(urls)}">
+          <div class="ctrl-title">⚡ Your Short Links</div>
+          <p style="color:var(--t3);font-size:0.85rem;">No links yet. <a href="/home" style="color:var(--p4);font-weight:700;">Create one →</a></p>
+        </div>
+
+        <div class="tip">
+          <strong>💡 Pro tip:</strong> Instagram only allows one clickable link in bio. Use a TrimURL short link to keep it clean — then track every click from your dashboard. Preview exactly how it looks here before putting it on your real profile.
+        </div>
+
+      </div><!-- /controls -->
+    </div><!-- /preview-wrap -->
+  </div>
+</main>
+
+<footer><p>© 2026 TrimURL</p></footer>
+
+<script>
+/* ── Utilities ── */
+function showToast(msg, type='info') {
+  const c = document.getElementById('toast-container');
+  const t = document.createElement('div');
+  t.className = 'toast ' + type;
+  t.textContent = msg;
+  c.appendChild(t);
+  setTimeout(function(){ t.style.animation='toastOut 0.3s ease forwards'; setTimeout(function(){t.remove();},300); }, 4500);
+}
+
+/* ── Clock ── */
+function tick() {
+  const d = new Date(), h = d.getHours(), m = d.getMinutes();
+  document.getElementById('statusClock').textContent = h + ':' + (m < 10 ? '0' + m : m);
+}
+tick();
+setInterval(tick, 15000);
+
+/* ── Current link value (separate from input) ── */
+var currentLink = '';
+
+/* ── Render bio link in mockup ── */
+function renderBioLink(url) {
+  var el = document.getElementById('igLinkDisplay');
+  if (!url || !url.trim()) {
+    el.innerHTML = '<span class="ig-link ig-link-placeholder">paste your short link →</span>';
+    return;
+  }
+  // Display label — strip protocol
+  var label = url.trim();
+  try {
+    var u = new URL(url.trim());
+    label = u.hostname + u.pathname.replace(/\/$/, '');
+  } catch(e) {
+    label = url.trim();
+  }
+  // Build a clickable <a> that opens in new tab
+  el.innerHTML =
+    '<a class="ig-link" href="' + url.trim() + '" target="_blank" rel="noopener noreferrer">' +
+    '<svg class="ig-link-icon" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>' +
+    label +
+    '</a>';
+}
+
+/* ── Set link button ── */
+function setLink() {
+  var val = document.getElementById('linkInput').value.trim();
+  if (!val) {
+    showToast('Please enter a URL first', 'warning');
+    return;
+  }
+  // Add https:// if user forgot
+  if (val && !val.startsWith('http')) val = 'https://' + val;
+
+  currentLink = val;
+  document.getElementById('linkInput').value = val;
+  renderBioLink(val);
+
+  // Show open button
+  var openBtn = document.getElementById('openLinkBtn');
+  openBtn.style.display = 'block';
+  openBtn.onclick = function() { window.open(val, '_blank', 'noopener,noreferrer'); };
+
+  showToast('✅ Bio link updated!', 'success');
+  // Scroll phone to top so user sees the bio
+  document.querySelector('.ig-scroll').scrollTop = 0;
+}
+
+/* ── Live preview as user types ── */
+document.getElementById('linkInput').addEventListener('input', function() {
+  var val = this.value.trim();
+  if (val.startsWith('http')) {
+    renderBioLink(val);
+  }
+});
+
+/* ── Set link on Enter ── */
+document.getElementById('linkInput').addEventListener('keydown', function(e) {
+  if (e.key === 'Enter') { e.preventDefault(); setLink(); }
+});
+
+document.getElementById('setLinkBtn').addEventListener('click', function() { setLink(); });
+
+/* ── Profile fields — live update ── */
+document.getElementById('handleInput').addEventListener('input', function() {
+  var v = this.value || 'your.username';
+  document.getElementById('igUsernameDisplay').textContent = v;
+  var letter = v.replace(/[^a-zA-Z0-9]/g, '')[0] || 'Y';
+  document.getElementById('igAvatarCircle').textContent = letter.toUpperCase();
+});
+
+document.getElementById('nameInput').addEventListener('input', function() {
+  document.getElementById('igNameDisplay').textContent = this.value || 'Your Name';
+});
+
+document.getElementById('bioInput').addEventListener('input', function() {
+  document.getElementById('igBioDisplay').textContent = this.value;
+});
+
+/* ── Use button on saved links ── */
+document.querySelectorAll('.btn-use').forEach(function(btn) {
+  btn.addEventListener('click', function() {
+    var url = this.getAttribute('data-url');
+    if (!url) return;
+    document.getElementById('linkInput').value = url;
+    currentLink = url;
+    renderBioLink(url);
+    var openBtn = document.getElementById('openLinkBtn');
+    openBtn.style.display = 'block';
+    openBtn.onclick = function() { window.open(url, '_blank', 'noopener,noreferrer'); };
+    showToast('📲 Link loaded into preview!', 'success');
+    document.querySelector('.ig-scroll').scrollTop = 0;
+  });
+});
+
+/* ── Pre-fill first saved link ── */
+(function() {
+  var first = document.querySelector('.btn-use');
+  if (first) {
+    var url = first.getAttribute('data-url');
+    if (url) {
+      document.getElementById('linkInput').value = url;
+      currentLink = url;
+      renderBioLink(url);
+      var openBtn = document.getElementById('openLinkBtn');
+      openBtn.style.display = 'block';
+      openBtn.onclick = function() { window.open(url, '_blank', 'noopener,noreferrer'); };
+    }
+  }
+})();
+</script>
+</body>
+</html>
